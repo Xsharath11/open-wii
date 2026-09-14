@@ -1,0 +1,178 @@
+extends Node
+
+signal pin_changed(new_pin: String)
+signal player_joined_ack(slot: int, endpoint_key: String)
+signal player_input_received(slot: int)
+signal player_event_received(slot: int, event_code: int)
+
+var _socket := PacketPeerUDP.new()
+var _bound_port: int = PacketTypes.DEFAULT_HOST_PORT
+var _bonjour_pid: int = -1
+var _current_pin: String = ""
+
+func _ready() -> void:
+	var env := OS.get_environment("WII_HOST_PORT")
+	if env != "":
+		_bound_port = int(env)
+	var err := _socket.bind(_bound_port)
+	if err != OK:
+		push_error("NetworkManager: failed to bind UDP port %d (err=%d)" % [_bound_port, err])
+	else:
+		print("NetworkManager: listening on UDP %d" % _bound_port)
+	if AppState.session_id == "":
+		AppState.session_id = _generate_session_id()
+	AppState.screen_changed.connect(_on_screen_changed)
+	# Sync initial state: if the app boots into MENU or LOBBY, advertising must be live.
+	_on_screen_changed(AppState.current, AppState.current)
+
+func _exit_tree() -> void:
+	stop_advertising()
+
+func port() -> int:
+	return _bound_port
+
+func current_pin() -> String:
+	return _current_pin
+
+func start_advertising() -> void:
+	if _bonjour_pid != -1:
+		return
+	var env_pin := OS.get_environment("WII_HOST_PIN")
+	_current_pin = env_pin if env_pin != "" else _generate_pin()
+	var args: PackedStringArray = [
+		"-R",
+		"Wii Host",
+		PacketTypes.BONJOUR_SERVICE_TYPE,
+		"local",
+		str(_bound_port),
+		"pin=%s" % _current_pin,
+		"players=%d/%d" % [SessionManager.player_count(), SessionManager.MAX_PLAYERS],
+	]
+	_bonjour_pid = OS.create_process("/usr/bin/dns-sd", args)
+	pin_changed.emit(_current_pin)
+	print("NetworkManager: advertising %s PIN=%s on port %d" % [PacketTypes.BONJOUR_SERVICE_TYPE, _current_pin, _bound_port])
+
+func stop_advertising() -> void:
+	if _bonjour_pid == -1:
+		return
+	OS.kill(_bonjour_pid)
+	_bonjour_pid = -1
+	print("NetworkManager: stopped Bonjour advertising")
+
+func _on_screen_changed(new_screen: int, _old_screen: int) -> void:
+	match new_screen:
+		AppState.Screen.MENU, AppState.Screen.LOBBY:
+			if _bonjour_pid == -1:
+				start_advertising()
+		AppState.Screen.INGAME:
+			stop_advertising()
+
+const DEFAULT_VIEWPORT_SIZE := Vector2(1280, 720)
+
+func _process(delta: float) -> void:
+	while _socket.get_available_packet_count() > 0:
+		var bytes := _socket.get_packet()
+		var ip := _socket.get_packet_ip()
+		var port := _socket.get_packet_port()
+		var endpoint_key := "%s:%d" % [ip, port]
+		_dispatch(bytes, endpoint_key)
+	for slot in SessionManager.get_all_slots():
+		var state: PlayerInputState = SessionManager.get_state(slot)
+		if state == null:
+			continue
+		if state.viewport_size == Vector2.ZERO:
+			state.set_viewport_size(DEFAULT_VIEWPORT_SIZE)
+		state.integrate(delta)
+
+func _dispatch(bytes: PackedByteArray, endpoint_key: String) -> void:
+	if bytes.is_empty():
+		return
+	match PacketDecoder.packet_type(bytes):
+		PacketTypes.PACKET_TYPE_JOIN:
+			_handle_join(bytes, endpoint_key)
+		PacketTypes.PACKET_TYPE_MOTION:
+			_handle_motion(bytes, endpoint_key)
+		PacketTypes.PACKET_TYPE_EVENT:
+			_handle_event(bytes, endpoint_key)
+		_:
+			pass
+
+func _handle_join(bytes: PackedByteArray, endpoint_key: String) -> void:
+	if not AppState.is_joinable():
+		return
+	var decoded := PacketDecoder.decode_join(bytes)
+	if decoded.payload.is_empty():
+		return
+	if decoded.payload.get("type", "") != "JOIN":
+		return
+	var provided_pin: String = str(decoded.payload.get("pin", ""))
+	if provided_pin != _current_pin:
+		print("NetworkManager: JOIN from %s rejected (bad PIN)" % endpoint_key)
+		return
+	var slot := SessionManager.assign_slot(endpoint_key)
+	if slot == 0:
+		print("NetworkManager: JOIN from %s rejected (no free slots)" % endpoint_key)
+		return
+	var ack := {
+		"type": "JOIN_ACK",
+		"playerSlot": slot,
+		"sessionId": AppState.session_id if AppState.session_id != "" else _generate_session_id(),
+		"tickHz": PacketTypes.TICK_HZ,
+	}
+	_send_to_endpoint(endpoint_key, PacketEncoder.encode_join(ack))
+	player_joined_ack.emit(slot, endpoint_key)
+
+func _handle_motion(bytes: PackedByteArray, endpoint_key: String) -> void:
+	# SECURITY: trust the endpoint (bound at JOIN), never the playerSlot byte in the body.
+	var slot := SessionManager.get_slot_for_endpoint(endpoint_key)
+	if slot == 0:
+		return
+	var decoded := PacketDecoder.decode_motion(bytes)
+	var state := SessionManager.get_state(slot)
+	if state == null:
+		return
+	if decoded.sequence <= state.last_sequence:
+		return
+	state.dx = decoded.dx
+	state.dy = decoded.dy
+	state.buttons = decoded.buttons
+	state.last_sequence = decoded.sequence
+	state.last_received_at = Time.get_ticks_msec()
+	SessionManager.notify_input_updated(slot)
+	player_input_received.emit(slot)
+
+func _handle_event(bytes: PackedByteArray, endpoint_key: String) -> void:
+	var slot := SessionManager.get_slot_for_endpoint(endpoint_key)
+	if slot == 0:
+		return
+	var decoded := PacketDecoder.decode_event(bytes)
+	var state := SessionManager.get_state(slot)
+	if state == null:
+		return
+	if decoded.event_code == PacketTypes.EVENT_RECENTER:
+		state.recenter()
+	player_event_received.emit(slot, decoded.event_code)
+
+func _send_to_endpoint(endpoint_key: String, payload: PackedByteArray) -> void:
+	var parts := endpoint_key.split(":")
+	if parts.size() != 2:
+		return
+	_socket.set_dest_address(parts[0], int(parts[1]))
+	_socket.put_packet(payload)
+
+func _generate_pin() -> String:
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	var pin := ""
+	for _i in range(4):
+		pin += str(rng.randi_range(0, 9))
+	return pin
+
+func _generate_session_id() -> String:
+	var chars := "abcdef0123456789"
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	var id := ""
+	for _i in range(6):
+		id += chars[rng.randi_range(0, chars.length() - 1)]
+	return id

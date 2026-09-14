@@ -1,0 +1,28 @@
+# Godot
+.godot/
+.import/
+*.translation
+addons/
+
+# Xcode / iOS
+ios/build/
+ios/DerivedData/
+ios/*.xcodeproj/xcuserdata/
+ios/*.xcodeproj/project.xcworkspace/xcuserdata/
+ios/*.xcworkspace/xcuserdata/
+ios/Pods/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# macOS
+.DS_Store
+
+# Editor swap
+*.swp
+*~
+
+# Logs
+*.log

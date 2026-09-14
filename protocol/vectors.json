@@ -1,0 +1,270 @@
+{
+  "version": 1,
+  "constants": {
+    "PACKET_TYPE_JOIN": 0,
+    "PACKET_TYPE_MOTION": 1,
+    "PACKET_TYPE_EVENT": 2,
+    "EVENT_RECENTER": 0,
+    "EVENT_PAUSE": 1,
+    "EVENT_RESUME": 2
+  },
+  "invariants": {
+    "byte_order": "big-endian",
+    "MOTION_PACKET_SIZE": 20,
+    "EVENT_PACKET_SIZE": 3,
+    "fixed_point_scale": 1000,
+    "fixed_point_type": "int32 signed",
+    "PROTOCOL_VERSION": 1,
+    "security_note": "playerSlot is bound to sender endpoint at JOIN, never trusted from packet body"
+  },
+  "motion": [
+    {
+      "name": "rest",
+      "inputs": {
+        "playerSlot": 1,
+        "sequence": 0,
+        "dx": 0.0,
+        "dy": 0.0,
+        "buttons": 0
+      },
+      "hex": "0101000000000000000000000000000000000000",
+      "hex_grouped": "01010000 00000000 00000000 00000000 00000000",
+      "decoded": {
+        "packetType": 1,
+        "playerSlot": 1,
+        "sequence": 0,
+        "dx": 0.0,
+        "dy": 0.0,
+        "buttons": 0
+      },
+      "size_bytes": 20
+    },
+    {
+      "name": "typical_swipe",
+      "inputs": {
+        "playerSlot": 1,
+        "sequence": 1,
+        "dx": 0.123,
+        "dy": -0.456,
+        "buttons": 0
+      },
+      "hex": "0101000000010000007bfffffe38000000000000",
+      "hex_grouped": "01010000 00010000 007bffff fe380000 00000000",
+      "decoded": {
+        "packetType": 1,
+        "playerSlot": 1,
+        "sequence": 1,
+        "dx": 0.123,
+        "dy": -0.456,
+        "buttons": 0
+      },
+      "size_bytes": 20
+    },
+    {
+      "name": "negative_dx_dy",
+      "inputs": {
+        "playerSlot": 2,
+        "sequence": 42,
+        "dx": -0.5,
+        "dy": -0.5,
+        "buttons": 0
+      },
+      "hex": "01020000002afffffe0cfffffe0c000000000000",
+      "hex_grouped": "01020000 002affff fe0cffff fe0c0000 00000000",
+      "decoded": {
+        "packetType": 1,
+        "playerSlot": 2,
+        "sequence": 42,
+        "dx": -0.5,
+        "dy": -0.5,
+        "buttons": 0
+      },
+      "size_bytes": 20
+    },
+    {
+      "name": "trigger_pressed",
+      "inputs": {
+        "playerSlot": 1,
+        "sequence": 7,
+        "dx": 0.0,
+        "dy": 0.0,
+        "buttons": 1
+      },
+      "hex": "0101000000070000000000000000010000000000",
+      "hex_grouped": "01010000 00070000 00000000 00000100 00000000",
+      "decoded": {
+        "packetType": 1,
+        "playerSlot": 1,
+        "sequence": 7,
+        "dx": 0.0,
+        "dy": 0.0,
+        "buttons": 1
+      },
+      "size_bytes": 20
+    },
+    {
+      "name": "all_buttons",
+      "inputs": {
+        "playerSlot": 4,
+        "sequence": 100,
+        "dx": 0.001,
+        "dy": -0.002,
+        "buttons": 15
+      },
+      "hex": "01040000006400000001fffffffe0f0000000000",
+      "hex_grouped": "01040000 00640000 0001ffff fffe0f00 00000000",
+      "decoded": {
+        "packetType": 1,
+        "playerSlot": 4,
+        "sequence": 100,
+        "dx": 0.001,
+        "dy": -0.002,
+        "buttons": 15
+      },
+      "size_bytes": 20
+    },
+    {
+      "name": "large_sequence",
+      "inputs": {
+        "playerSlot": 3,
+        "sequence": 4294967295,
+        "dx": 0.0,
+        "dy": 0.0,
+        "buttons": 0
+      },
+      "hex": "0103ffffffff0000000000000000000000000000",
+      "hex_grouped": "0103ffff ffff0000 00000000 00000000 00000000",
+      "decoded": {
+        "packetType": 1,
+        "playerSlot": 3,
+        "sequence": 4294967295,
+        "dx": 0.0,
+        "dy": 0.0,
+        "buttons": 0
+      },
+      "size_bytes": 20
+    },
+    {
+      "name": "max_positive_delta",
+      "inputs": {
+        "playerSlot": 1,
+        "sequence": 1,
+        "dx": 2147483.647,
+        "dy": 2147483.647,
+        "buttons": 0
+      },
+      "hex": "0101000000017fffffff7fffffff000000000000",
+      "hex_grouped": "01010000 00017fff ffff7fff ffff0000 00000000",
+      "decoded": {
+        "packetType": 1,
+        "playerSlot": 1,
+        "sequence": 1,
+        "dx": 2147483.647,
+        "dy": 2147483.647,
+        "buttons": 0
+      },
+      "size_bytes": 20
+    },
+    {
+      "name": "max_negative_delta",
+      "inputs": {
+        "playerSlot": 1,
+        "sequence": 1,
+        "dx": -2147483.648,
+        "dy": -2147483.648,
+        "buttons": 0
+      },
+      "hex": "0101000000018000000080000000000000000000",
+      "hex_grouped": "01010000 00018000 00008000 00000000 00000000",
+      "decoded": {
+        "packetType": 1,
+        "playerSlot": 1,
+        "sequence": 1,
+        "dx": -2147483.648,
+        "dy": -2147483.648,
+        "buttons": 0
+      },
+      "size_bytes": 20
+    }
+  ],
+  "event": [
+    {
+      "name": "recenter",
+      "inputs": {
+        "playerSlot": 1,
+        "eventCode": 0
+      },
+      "hex": "020100",
+      "hex_grouped": "020100",
+      "decoded": {
+        "packetType": 2,
+        "playerSlot": 1,
+        "eventCode": 0
+      },
+      "size_bytes": 3
+    },
+    {
+      "name": "pause",
+      "inputs": {
+        "playerSlot": 2,
+        "eventCode": 1
+      },
+      "hex": "020201",
+      "hex_grouped": "020201",
+      "decoded": {
+        "packetType": 2,
+        "playerSlot": 2,
+        "eventCode": 1
+      },
+      "size_bytes": 3
+    },
+    {
+      "name": "resume",
+      "inputs": {
+        "playerSlot": 2,
+        "eventCode": 2
+      },
+      "hex": "020202",
+      "hex_grouped": "020202",
+      "decoded": {
+        "packetType": 2,
+        "playerSlot": 2,
+        "eventCode": 2
+      },
+      "size_bytes": 3
+    }
+  ],
+  "handshake": {
+    "JOIN_payload": {
+      "type": "JOIN",
+      "deviceName": "Alex's iPhone",
+      "pin": "4821",
+      "protocolVersion": 1
+    },
+    "JOIN_ACK_payload": {
+      "type": "JOIN_ACK",
+      "playerSlot": 2,
+      "sessionId": "a1b2c3",
+      "tickHz": 60
+    },
+    "JOIN_on_wire": {
+      "first_byte": "0x00 (0 = PACKET_TYPE_JOIN)",
+      "json_body": "{\"type\":\"JOIN\",\"deviceName\":\"Alex's iPhone\",\"pin\":\"4821\",\"protocolVersion\":1}",
+      "hex": "007b2274797065223a224a4f494e222c226465766963654e616d65223a22416c65782773206950686f6e65222c2270696e223a2234383231222c2270726f746f636f6c56657273696f6e223a317d",
+      "size_bytes": 78
+    }
+  },
+  "stale_sequence": {
+    "description": "Host drops a packet if its sequence <= state.last_sequence",
+    "example": {
+      "received_seq": 10,
+      "last_seq": 10,
+      "verdict": "drop"
+    },
+    "example_passes": {
+      "received_seq": 11,
+      "last_seq": 10,
+      "verdict": "apply"
+    }
+  }
+}
