@@ -65,10 +65,11 @@ final class ControllerLink {
         return session
     }
 
-    func noteMotion(dx: Double, dy: Double) {
+    func noteMotion(dx: Double, dy: Double, bladeAngle: Double) {
         outbound.withLock { sample in
             sample.dx = dx
             sample.dy = dy
+            sample.bladeAngle = bladeAngle
         }
     }
 
@@ -180,7 +181,8 @@ final class ControllerLink {
             sequence: sequence,
             dx: sample.dx,
             dy: sample.dy,
-            buttons: sample.buttons
+            buttons: sample.buttons,
+            bladeAngle: sample.bladeAngle
         )
         send(packet)
         onMotionSent?(session)
@@ -242,6 +244,7 @@ final class ControllerLink {
 private struct OutboundSample {
     var dx: Double = 0
     var dy: Double = 0
+    var bladeAngle: Double = 0
     var buttons: UInt8 = 0
 }
 

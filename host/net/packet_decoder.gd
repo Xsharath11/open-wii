@@ -6,6 +6,7 @@ class DecodedMotion:
 	var dx: float = 0.0
 	var dy: float = 0.0
 	var buttons: int = 0
+	var blade_angle: float = 0.0
 
 class DecodedEvent:
 	var event_code: int = 0
@@ -30,6 +31,7 @@ static func decode_motion(bytes: PackedByteArray) -> DecodedMotion:
 	result.dx = float(buf.get_32()) / float(PacketTypes.FIXED_POINT_SCALE)
 	result.dy = float(buf.get_32()) / float(PacketTypes.FIXED_POINT_SCALE)
 	result.buttons = buf.get_u8()
+	result.blade_angle = float(buf.get_16()) / float(PacketTypes.FIXED_POINT_SCALE)
 	return result
 
 static func decode_event(bytes: PackedByteArray) -> DecodedEvent:

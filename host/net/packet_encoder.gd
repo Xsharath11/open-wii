@@ -8,7 +8,14 @@ static func encode_join(payload: Dictionary) -> PackedByteArray:
 	out.append_array(body)
 	return out
 
-static func encode_motion(player_slot: int, sequence: int, dx: float, dy: float, buttons: int = 0) -> PackedByteArray:
+static func encode_motion(
+	player_slot: int,
+	sequence: int,
+	dx: float,
+	dy: float,
+	buttons: int = 0,
+	blade_angle: float = 0.0
+) -> PackedByteArray:
 	var buf := StreamPeerBuffer.new()
 	buf.big_endian = true
 	buf.put_u8(PacketTypes.PACKET_TYPE_MOTION)
@@ -17,7 +24,8 @@ static func encode_motion(player_slot: int, sequence: int, dx: float, dy: float,
 	buf.put_32(int(round(dx * float(PacketTypes.FIXED_POINT_SCALE))))
 	buf.put_32(int(round(dy * float(PacketTypes.FIXED_POINT_SCALE))))
 	buf.put_u8(buttons & 0xFF)
-	for _i in range(5):
+	buf.put_16(clampi(int(round(blade_angle * float(PacketTypes.FIXED_POINT_SCALE))), -32768, 32767))
+	for _i in range(3):
 		buf.put_u8(0)
 	return buf.data_array
 

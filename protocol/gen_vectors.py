@@ -36,9 +36,19 @@ def encode_join(payload: dict) -> bytes:
     return bytes([PACKET_TYPE_JOIN]) + body
 
 
-def encode_motion(player_slot: int, sequence: int, dx: float, dy: float, buttons: int = 0) -> bytes:
+def encode_motion(
+    player_slot: int,
+    sequence: int,
+    dx: float,
+    dy: float,
+    buttons: int = 0,
+    blade_angle: float = 0.0,
+) -> bytes:
     dx_fp = int(round(dx * 1000))
     dy_fp = int(round(dy * 1000))
+    angle_fp = int(round(blade_angle * 1000))
+    angle_fp = max(-32768, min(32767, angle_fp))
+    reserved = struct.pack(">h3s", angle_fp, b"\x00\x00\x00")
     return struct.pack(
         ">BBIiiB5s",
         PACKET_TYPE_MOTION,
@@ -47,13 +57,14 @@ def encode_motion(player_slot: int, sequence: int, dx: float, dy: float, buttons
         dx_fp,
         dy_fp,
         buttons & 0xFF,
-        b"\x00\x00\x00\x00\x00",
+        reserved,
     )
 
 
 def decode_motion(buf: bytes) -> dict:
     assert len(buf) == MOTION_PACKET_SIZE, f"MOTION must be {MOTION_PACKET_SIZE} bytes, got {len(buf)}"
-    pkt, slot, seq, dx_fp, dy_fp, btns, _ = struct.unpack(">BBIiiB5s", buf)
+    pkt, slot, seq, dx_fp, dy_fp, btns, reserved = struct.unpack(">BBIiiB5s", buf)
+    angle_fp = struct.unpack(">h", reserved[:2])[0]
     return {
         "packetType": pkt,
         "playerSlot": slot,
@@ -61,6 +72,7 @@ def decode_motion(buf: bytes) -> dict:
         "dx": dx_fp / 1000.0,
         "dy": dy_fp / 1000.0,
         "buttons": btns,
+        "bladeAngle": angle_fp / 1000.0,
     }
 
 
@@ -93,10 +105,13 @@ def build_motion_vectors() -> list[dict]:
         ("large_sequence", 3, 0xFFFFFFFF, 0.0, 0.0, 0),
         ("max_positive_delta", 1, 1, 2147483.647, 2147483.647, 0),
         ("max_negative_delta", 1, 1, -2147483.648, -2147483.648, 0),
+        ("blade_angle", 1, 3, 0.0, 0.0, 0, 1.047),
     ]
     out = []
-    for name, slot, seq, dx, dy, btns in examples:
-        pkt = encode_motion(slot, seq, dx, dy, btns)
+    for example in examples:
+        name, slot, seq, dx, dy, btns = example[:6]
+        angle = example[6] if len(example) > 6 else 0.0
+        pkt = encode_motion(slot, seq, dx, dy, btns, angle)
         out.append(
             {
                 "name": name,
@@ -106,6 +121,7 @@ def build_motion_vectors() -> list[dict]:
                     "dx": dx,
                     "dy": dy,
                     "buttons": btns,
+                    "bladeAngle": angle,
                 },
                 "hex": pkt.hex(),
                 "hex_grouped": hex_split(pkt),

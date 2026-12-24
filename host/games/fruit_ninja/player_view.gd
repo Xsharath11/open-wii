@@ -4,12 +4,9 @@ const FruitScene := preload("res://games/fruit_ninja/fruit.gd")
 const Colors := preload("res://ui/player_colors.gd")
 
 const MAX_FRUIT: int = 10
-const MIN_SLICE_MOVE: float = 2.0
-const SLICE_RADIUS_SCALE: float = 1.08
-const TRAIL_SECONDS: float = 0.16
-const HIT_SECONDS: float = 0.09
-const MAX_BLADE_LENGTH: float = 160.0
-const MIN_SLICE_SPEED: float = 520.0
+const SLICE_RADIUS_SCALE: float = 1.05
+const MIN_SLICE_SPEED: float = 380.0
+const TRAIL_SECONDS: float = 0.12
 const SPAWN_INTERVAL := Vector2(0.5, 1.05)
 const GRAVITY_PX: float = 980.0
 
@@ -25,9 +22,10 @@ var round_active: bool = false
 @onready var _name_label: Label = $HUD/NameLabel
 @onready var _spawn_timer: Timer = $SpawnTimer
 
+var _prev_pos: Vector2 = Vector2.ZERO
+var _has_prev: bool = false
 var _trail_points: Array[Vector2] = []
 var _trail_times: Array[float] = []
-var _was_slicing: bool = false
 
 func _ready() -> void:
 	_spawn_timer.timeout.connect(_on_spawn_timeout)
@@ -39,14 +37,18 @@ func setup(player_slot: int) -> void:
 	_name_label.text = "Player %d" % slot
 	_name_label.add_theme_color_override("font_color", Colors.for_slot(slot))
 	_reticle.set("color", Colors.for_slot(slot))
-	_trail.default_color = Color(Colors.for_slot(slot), 0.85)
+	_trail.width = 8.0
+	_trail.default_color = Color(Colors.for_slot(slot), 0.8)
 	_sync_viewport_size()
 	_update_score_label()
 
 func start_round() -> void:
 	score = 0
 	round_active = true
-	_clear_trail()
+	_has_prev = false
+	_trail_points.clear()
+	_trail_times.clear()
+	_trail.clear_points()
 	_update_score_label()
 	_sync_viewport_size()
 	_spawn_timer.start(_next_spawn_wait())
@@ -54,9 +56,10 @@ func start_round() -> void:
 func stop_round() -> void:
 	round_active = false
 	_spawn_timer.stop()
-	_clear_trail()
-	_was_slicing = false
-	_reticle.set("slicing", false)
+	_has_prev = false
+	_trail_points.clear()
+	_trail_times.clear()
+	_trail.clear_points()
 	_reticle.queue_redraw()
 
 func _process(delta: float) -> void:
@@ -65,23 +68,17 @@ func _process(delta: float) -> void:
 	if state == null:
 		return
 	state.integrate(delta)
-	var slicing := round_active and (state.buttons & PacketTypes.BUTTON_TRIGGER) != 0
 	_reticle.position = state.pointer_pos
-	_reticle.set("slicing", slicing)
 	_reticle.queue_redraw()
 	_camera.position = state.viewport_size * 0.5
-	_update_trail(state.pointer_pos, slicing, delta)
+	_update_slash_trail(state.pointer_pos, round_active)
+	if round_active:
+		_try_slice(state.pointer_pos, delta)
+	_prev_pos = state.pointer_pos
+	_has_prev = true
 
 func _physics_process(_delta: float) -> void:
 	_cull_fallen_fruit()
-	if not round_active:
-		return
-	var state := SessionManager.get_state(slot)
-	if state == null:
-		return
-	if (state.buttons & PacketTypes.BUTTON_TRIGGER) == 0:
-		return
-	_try_slice()
 
 func _sync_viewport_size() -> void:
 	var viewport := get_viewport()
@@ -98,50 +95,29 @@ func _sync_viewport_size() -> void:
 func _now() -> float:
 	return Time.get_ticks_msec() * 0.001
 
-func _clear_trail() -> void:
-	_trail_points.clear()
-	_trail_times.clear()
-	_trail.clear_points()
-
-func _update_trail(pointer_pos: Vector2, slicing: bool, _delta: float) -> void:
-	if not slicing:
-		_clear_trail()
-		_was_slicing = false
-		return
+func _update_slash_trail(pos: Vector2, active: bool) -> void:
 	var now := _now()
-	if not _was_slicing or _trail_points.is_empty():
-		_clear_trail()
-		_trail_points.append(pointer_pos)
+	if not active:
+		_trail_points.clear()
+		_trail_times.clear()
+		_trail.clear_points()
+		return
+	if _trail_points.is_empty() or _trail_points[_trail_points.size() - 1].distance_to(pos) >= 2.0:
+		_trail_points.append(pos)
 		_trail_times.append(now)
-		_was_slicing = true
-	else:
-		var last: Vector2 = _trail_points[_trail_points.size() - 1]
-		if last.distance_to(pointer_pos) >= MIN_SLICE_MOVE:
-			_trail_points.append(pointer_pos)
-			_trail_times.append(now)
-	_prune_trail(now)
+	while _trail_points.size() > 1 and now - _trail_times[0] > TRAIL_SECONDS:
+		_trail_points.remove_at(0)
+		_trail_times.remove_at(0)
 	_trail.clear_points()
 	for point in _trail_points:
 		_trail.add_point(point)
 
-func _prune_trail(now: float) -> void:
-	while _trail_points.size() > 1 and now - _trail_times[0] > TRAIL_SECONDS:
-		_trail_points.remove_at(0)
-		_trail_times.remove_at(0)
-	while _trail_length() > MAX_BLADE_LENGTH and _trail_points.size() > 2:
-		_trail_points.remove_at(0)
-		_trail_times.remove_at(0)
-
-func _trail_length() -> float:
-	var total := 0.0
-	for i in range(1, _trail_points.size()):
-		total += _trail_points[i].distance_to(_trail_points[i - 1])
-	return total
-
-func _try_slice() -> void:
-	var segments: Array = _hit_segments(_now())
-	if segments.is_empty():
+func _try_slice(pos: Vector2, delta: float) -> void:
+	if not _has_prev or delta <= 0.0001:
 		return
+	if _prev_pos.distance_to(pos) / delta < MIN_SLICE_SPEED:
+		return
+	var segments: Array = [[_prev_pos, pos]]
 	for fruit in _fruits.get_children():
 		if fruit.get("sliced") == null:
 			continue
@@ -149,22 +125,6 @@ func _try_slice() -> void:
 			continue
 		if _polyline_hits(fruit.position, float(fruit.radius) * SLICE_RADIUS_SCALE, segments):
 			_slice_fruit(fruit)
-
-func _hit_segments(now: float) -> Array:
-	var segments: Array = []
-	for i in range(1, _trail_points.size()):
-		var dt := _trail_times[i] - _trail_times[i - 1]
-		if dt <= 0.0001:
-			continue
-		if now - _trail_times[i] > HIT_SECONDS:
-			continue
-		var a: Vector2 = _trail_points[i - 1]
-		var b: Vector2 = _trail_points[i]
-		var speed := a.distance_to(b) / dt
-		if speed < MIN_SLICE_SPEED:
-			continue
-		segments.append([a, b])
-	return segments
 
 func _polyline_hits(center: Vector2, radius: float, segments: Array) -> bool:
 	for segment in segments:

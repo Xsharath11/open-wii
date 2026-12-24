@@ -24,7 +24,14 @@ enum PacketCodec {
         return data
     }
 
-    static func encodeMotion(playerSlot: UInt8, sequence: UInt32, dx: Double, dy: Double, buttons: UInt8) -> Data {
+    static func encodeMotion(
+        playerSlot: UInt8,
+        sequence: UInt32,
+        dx: Double,
+        dy: Double,
+        buttons: UInt8,
+        bladeAngle: Double = 0
+    ) -> Data {
         var data = Data()
         data.reserveCapacity(motionPacketSize)
         data.append(packetTypeMotion)
@@ -33,7 +40,8 @@ enum PacketCodec {
         appendInt32(fixedPoint(dx), to: &data)
         appendInt32(fixedPoint(dy), to: &data)
         data.append(buttons)
-        data.append(contentsOf: [UInt8](repeating: 0, count: 5))
+        appendInt16(angleMillis(bladeAngle), to: &data)
+        data.append(contentsOf: [UInt8](repeating: 0, count: 3))
         return data
     }
 
@@ -77,6 +85,19 @@ enum PacketCodec {
     private static func appendInt32(_ value: Int32, to data: inout Data) {
         var big = value.bigEndian
         withUnsafeBytes(of: &big) { data.append(contentsOf: $0) }
+    }
+
+    private static func appendInt16(_ value: Int16, to data: inout Data) {
+        var big = value.bigEndian
+        withUnsafeBytes(of: &big) { data.append(contentsOf: $0) }
+    }
+
+    static func angleMillis(_ radians: Double) -> Int16 {
+        guard radians.isFinite else { return 0 }
+        let scaled = (radians * fixedPointScale).rounded()
+        if scaled > Double(Int16.max) { return Int16.max }
+        if scaled < Double(Int16.min) { return Int16.min }
+        return Int16(scaled)
     }
 
     private static func intValue(_ value: Any?) -> Int? {

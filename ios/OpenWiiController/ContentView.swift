@@ -147,54 +147,25 @@ struct ContentView: View {
         } header: {
             Text("Controller")
         } footer: {
-            Text("The phone sends motion after the host accepts the join. A simulator has no gyroscope, so dx and dy stay at zero.")
+            Text("Hold it like a knife in your right hand: screen facing left, bottom long edge is the blade. A simulator has no gyroscope.")
                 .font(.caption2)
         }
     }
 
     private var streamingControls: some View {
-        VStack(spacing: 12) {
-            trigger
-            HStack(spacing: 12) {
-                Button("Recenter") {
-                    motion.recenter()
-                }
-                .buttonStyle(.bordered)
-                Button("Disconnect") {
-                    motion.disconnect()
-                }
-                .buttonStyle(.bordered)
+        HStack(spacing: 12) {
+            Button("Recenter") {
+                motion.recenter()
             }
+            .buttonStyle(.bordered)
+            Button("Disconnect") {
+                motion.disconnect()
+            }
+            .buttonStyle(.bordered)
         }
         .padding()
         .frame(maxWidth: .infinity)
         .background(.ultraThinMaterial)
-    }
-
-    private var trigger: some View {
-        Button {} label: {
-            EmptyView()
-        }
-        .buttonStyle(SliceHoldStyle { held in
-            motion.setTrigger(held)
-        })
-    }
-}
-
-private struct SliceHoldStyle: ButtonStyle {
-    var onPressed: (Bool) -> Void
-
-    func makeBody(configuration: Configuration) -> some View {
-        Text(configuration.isPressed ? "Slicing" : "Hold to slice")
-            .font(.headline)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 22)
-            .background(configuration.isPressed ? Color.green : Color.accentColor)
-            .foregroundStyle(.white)
-            .clipShape(RoundedRectangle(cornerRadius: 14))
-            .onChange(of: configuration.isPressed) { _, pressed in
-                onPressed(pressed)
-            }
     }
 }
 

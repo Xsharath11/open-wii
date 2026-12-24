@@ -128,6 +128,7 @@ func _handle_join(bytes: PackedByteArray, endpoint_key: String) -> void:
 		joined.dx = 0.0
 		joined.dy = 0.0
 		joined.buttons = 0
+		joined.blade_angle = 0.0
 	var ack := {
 		"type": "JOIN_ACK",
 		"playerSlot": slot,
@@ -152,6 +153,7 @@ func _handle_motion(bytes: PackedByteArray, endpoint_key: String) -> void:
 	state.dx = decoded.dx
 	state.dy = decoded.dy
 	state.buttons = decoded.buttons
+	state.blade_angle = decoded.blade_angle
 	state.last_sequence = decoded.sequence
 	state.last_received_at = Time.get_ticks_msec()
 	SessionManager.notify_input_updated(slot)

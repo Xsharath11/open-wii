@@ -8,6 +8,7 @@ var pointer_pos: Vector2 = Vector2.ZERO
 var viewport_size: Vector2 = Vector2.ZERO
 var viewport_center: Vector2 = Vector2.ZERO
 var buttons: int = 0
+var blade_angle: float = 0.0
 var last_sequence: int = 0
 var last_received_at: int = 0
 

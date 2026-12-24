@@ -33,7 +33,7 @@ final class ControllerViewModel: ObservableObject {
                 self.latestDx = sample.dx
                 self.latestDy = sample.dy
                 self.sampleCount += 1
-                self.link.noteMotion(dx: sample.dx, dy: sample.dy)
+                self.link.noteMotion(dx: sample.dx, dy: sample.dy, bladeAngle: sample.bladeAngle)
             }
         }
         link.onEvent = { [weak self] event in
