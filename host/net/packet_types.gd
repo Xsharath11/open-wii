@@ -8,6 +8,8 @@ const PACKET_TYPE_EVENT: int = 0x02
 const EVENT_RECENTER: int = 0
 const EVENT_PAUSE: int = 1
 const EVENT_RESUME: int = 2
+const EVENT_HIT: int = 3
+const EVENT_BOMB: int = 4
 
 const MOTION_PACKET_SIZE: int = 20
 const EVENT_PACKET_SIZE: int = 3

@@ -6,13 +6,21 @@ struct ContentView: View {
     @State private var manualPin: String = ""
 
     var body: some View {
+        if motion.phase == .streaming {
+            playingView
+        } else {
+            pairingView
+        }
+    }
+
+    private var pairingView: some View {
         NavigationStack {
             List {
                 discoverySection
                 sessionSection
             }
             .listStyle(.insetGrouped)
-            .navigationTitle("Open Wii Controller")
+            .navigationTitle("Open Wii")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -20,14 +28,42 @@ struct ContentView: View {
                         if pairing.isDiscovering { pairing.stop() } else { pairing.start() }
                     }
                     .font(.subheadline)
-                    .disabled(motion.phase == .joining || motion.phase == .streaming)
+                    .disabled(motion.phase == .joining)
                 }
             }
-            .safeAreaInset(edge: .bottom) {
-                if motion.phase == .streaming {
-                    streamingControls
+        }
+    }
+
+    private var playingView: some View {
+        ZStack {
+            motion.slotColor.ignoresSafeArea()
+            VStack(spacing: 20) {
+                Spacer()
+                Text("PLAYER \(motion.playerSlot)")
+                    .font(.system(size: 40, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+                Text("Hold like a knife — screen left, bottom long edge is the blade.")
+                    .font(.subheadline)
+                    .foregroundStyle(.white.opacity(0.9))
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 28)
+                Spacer()
+                Button("Recenter") {
+                    motion.recenter()
                 }
+                .font(.headline)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 14)
+                .background(.white.opacity(0.22))
+                .foregroundStyle(.white)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                Button("Disconnect") {
+                    motion.disconnect()
+                }
+                .font(.subheadline)
+                .foregroundStyle(.white.opacity(0.9))
             }
+            .padding(28)
         }
     }
 
@@ -38,15 +74,14 @@ struct ContentView: View {
                 if pairing.isDiscovering {
                     HStack {
                         ProgressView()
-                        Text("Browsing for _wiimote-host._udp…")
+                        Text("Looking for a host…")
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
                 } else {
-                    Text("No hosts discovered.\nRun the Godot host on your network, then tap Discover.")
+                    Text("Run the Godot host on this Wi-Fi, then tap Discover.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.leading)
                 }
             } else {
                 ForEach(pairing.hosts) { host in
@@ -61,21 +96,18 @@ struct ContentView: View {
                                 Text("\(pinLabel(host.pin))  ·  Players \(host.playerCount)/\(host.playerCapacity)")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
-                                Text(host.domain)
-                                    .font(.caption2)
-                                    .foregroundStyle(.tertiary)
                             }
                         }
                     }
                     .buttonStyle(.plain)
-                    .disabled(motion.phase == .joining || motion.phase == .streaming)
+                    .disabled(motion.phase == .joining)
                 }
             }
             if let err = pairing.lastError {
                 Text(err).font(.footnote).foregroundStyle(.red)
             }
         } header: {
-            Text("Discovered Hosts")
+            Text("Hosts")
         }
     }
 
@@ -91,7 +123,7 @@ struct ContentView: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     } else {
-                        Text("PIN not in discovery yet — type it from the host window.")
+                        Text("Type the PIN from the host window.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         TextField("1234", text: $manualPin)
@@ -119,16 +151,7 @@ struct ContentView: View {
                     motion.disconnect()
                 }
             case .streaming:
-                LabeledContent("Player", value: "\(motion.playerSlot)")
-                LabeledContent("Tick", value: "\(motion.tickHz) Hz")
-                if !motion.sessionId.isEmpty {
-                    LabeledContent("Session", value: motion.sessionId)
-                }
-                ReadoutRow(label: "dx", value: motion.latestDx)
-                ReadoutRow(label: "dy", value: motion.latestDy)
-                Text("samples \(motion.sampleCount) · packets \(motion.packetsSent)")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                EmptyView()
             case .failed:
                 if let err = motion.lastError {
                     Text(err)
@@ -139,52 +162,11 @@ struct ContentView: View {
                     motion.disconnect()
                 }
             }
-            if motion.phase == .streaming, let err = motion.lastError {
-                Text(err)
-                    .font(.footnote)
-                    .foregroundStyle(.red)
-            }
         } header: {
-            Text("Controller")
+            Text("Play")
         } footer: {
-            Text("Hold it like a knife in your right hand: screen facing left, bottom long edge is the blade. A simulator has no gyroscope.")
+            Text("Right hand, screen facing left, bottom long edge toward the floor.")
                 .font(.caption2)
-        }
-    }
-
-    private var streamingControls: some View {
-        HStack(spacing: 12) {
-            Button("Recenter") {
-                motion.recenter()
-            }
-            .buttonStyle(.bordered)
-            Button("Disconnect") {
-                motion.disconnect()
-            }
-            .buttonStyle(.bordered)
-        }
-        .padding()
-        .frame(maxWidth: .infinity)
-        .background(.ultraThinMaterial)
-    }
-}
-
-private struct ReadoutRow: View {
-    let label: String
-    let value: Double
-    let format: String
-
-    init(label: String, value: Double, format: String = "%+7.2f") {
-        self.label = label
-        self.value = value
-        self.format = format
-    }
-
-    var body: some View {
-        HStack {
-            Text(label + ":").frame(width: 40, alignment: .leading).foregroundStyle(.secondary)
-            Text(String(format: format, value))
-                .monospaced()
         }
     }
 }

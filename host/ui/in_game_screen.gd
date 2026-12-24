@@ -14,6 +14,7 @@ var _running: bool = false
 func _ready() -> void:
 	$HUD/TopBar/BackButton.pressed.connect(go_to_lobby)
 	$HUD/EndPanel/Margin/VBox/LobbyButton.pressed.connect(go_to_lobby)
+	$HUD/EndPanel/Margin/VBox/PlayAgainButton.pressed.connect(begin_round)
 	_end_panel.visible = false
 	set_process(false)
 
@@ -61,13 +62,24 @@ func _finish_round() -> void:
 	for view in _views:
 		if is_instance_valid(view) and view.has_method("stop_round"):
 			view.call("stop_round")
-	var lines: PackedStringArray = ["Time's up"]
+	var rows: Array = []
 	for view in _views:
 		if not is_instance_valid(view):
 			continue
-		var slot := int(view.get("slot"))
-		var score := int(view.get("score"))
-		lines.append("Player %d — %d" % [slot, score])
+		rows.append({"slot": int(view.get("slot")), "score": int(view.get("score"))})
+	rows.sort_custom(func(a, b): return int(a["score"]) > int(b["score"]))
+	var lines: PackedStringArray = ["Time's up"]
+	if not rows.is_empty():
+		var top_score := int(rows[0]["score"])
+		var winners: PackedStringArray = []
+		for row in rows:
+			if int(row["score"]) == top_score:
+				winners.append("P%d" % int(row["slot"]))
+			lines.append("Player %d — %d" % [int(row["slot"]), int(row["score"])])
+		if winners.size() == 1:
+			lines.insert(1, "%s wins" % winners[0])
+		elif top_score > 0:
+			lines.insert(1, "Tie: %s" % ", ".join(winners))
 	_end_label.text = "\n".join(lines)
 	_end_panel.visible = true
 

@@ -6,7 +6,9 @@
     "PACKET_TYPE_EVENT": 2,
     "EVENT_RECENTER": 0,
     "EVENT_PAUSE": 1,
-    "EVENT_RESUME": 2
+    "EVENT_RESUME": 2,
+    "EVENT_HIT": 3,
+    "EVENT_BOMB": 4
   },
   "invariants": {
     "byte_order": "big-endian",
@@ -269,6 +271,36 @@
         "packetType": 2,
         "playerSlot": 2,
         "eventCode": 2
+      },
+      "size_bytes": 3
+    },
+    {
+      "name": "hit",
+      "inputs": {
+        "playerSlot": 1,
+        "eventCode": 3
+      },
+      "hex": "020103",
+      "hex_grouped": "020103",
+      "decoded": {
+        "packetType": 2,
+        "playerSlot": 1,
+        "eventCode": 3
+      },
+      "size_bytes": 3
+    },
+    {
+      "name": "bomb",
+      "inputs": {
+        "playerSlot": 1,
+        "eventCode": 4
+      },
+      "hex": "020104",
+      "hex_grouped": "020104",
+      "decoded": {
+        "packetType": 2,
+        "playerSlot": 1,
+        "eventCode": 4
       },
       "size_bytes": 3
     }

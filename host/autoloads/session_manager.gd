@@ -42,6 +42,12 @@ func release_slot(slot: int) -> void:
 func get_slot_for_endpoint(endpoint_key: String) -> int:
 	return int(_endpoint_to_slot.get(endpoint_key, 0))
 
+func get_endpoint_for_slot(slot: int) -> String:
+	for key in _endpoint_to_slot.keys():
+		if int(_endpoint_to_slot[key]) == slot:
+			return str(key)
+	return ""
+
 func get_state(slot: int) -> PlayerInputState:
 	return _players.get(slot)
 

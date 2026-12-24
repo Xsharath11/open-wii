@@ -16,6 +16,7 @@
 		A1A1A1A1A1A1A1A1A1A1A307 /* PairingViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1A1A1A1A1A1A1A1A1A1A209 /* PairingViewModel.swift */; };
 		A1A1A1A1A1A1A1A1A1A1A308 /* PacketCodec.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1A1A1A1A1A1A1A1A1A1A210 /* PacketCodec.swift */; };
 		A1A1A1A1A1A1A1A1A1A1A309 /* ControllerLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1A1A1A1A1A1A1A1A1A1A211 /* ControllerLink.swift */; };
+		A1A1A1A1A1A1A1A1A1A1A310 /* HapticFeedback.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1A1A1A1A1A1A1A1A1A1A212 /* HapticFeedback.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -30,6 +31,7 @@
 		A1A1A1A1A1A1A1A1A1A1A209 /* PairingViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PairingViewModel.swift; sourceTree = "<group>"; };
 		A1A1A1A1A1A1A1A1A1A1A210 /* PacketCodec.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PacketCodec.swift; sourceTree = "<group>"; };
 		A1A1A1A1A1A1A1A1A1A1A211 /* ControllerLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControllerLink.swift; sourceTree = "<group>"; };
+		A1A1A1A1A1A1A1A1A1A1A212 /* HapticFeedback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HapticFeedback.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -62,6 +64,7 @@
 				A1A1A1A1A1A1A1A1A1A1A209 /* PairingViewModel.swift */,
 				A1A1A1A1A1A1A1A1A1A1A210 /* PacketCodec.swift */,
 				A1A1A1A1A1A1A1A1A1A1A211 /* ControllerLink.swift */,
+				A1A1A1A1A1A1A1A1A1A1A212 /* HapticFeedback.swift */,
 				A1A1A1A1A1A1A1A1A1A1A203 /* Info.plist */,
 				A1A1A1A1A1A1A1A1A1A1A204 /* Assets.xcassets */,
 			);
@@ -153,6 +156,7 @@
 				A1A1A1A1A1A1A1A1A1A1A307 /* PairingViewModel.swift in Sources */,
 				A1A1A1A1A1A1A1A1A1A1A308 /* PacketCodec.swift in Sources */,
 				A1A1A1A1A1A1A1A1A1A1A309 /* ControllerLink.swift in Sources */,
+				A1A1A1A1A1A1A1A1A1A1A310 /* HapticFeedback.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

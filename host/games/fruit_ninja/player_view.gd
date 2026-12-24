@@ -9,9 +9,13 @@ const MIN_SLICE_SPEED: float = 380.0
 const TRAIL_SECONDS: float = 0.12
 const SPAWN_INTERVAL := Vector2(0.5, 1.05)
 const GRAVITY_PX: float = 980.0
+const BOMB_CHANCE: float = 0.16
+const BOMB_PENALTY: int = 10
+const COMBO_WINDOW: float = 0.85
 
 var slot: int = 0
 var score: int = 0
+var combo: int = 0
 var round_active: bool = false
 
 @onready var _camera: Camera2D = $Camera2D
@@ -19,6 +23,8 @@ var round_active: bool = false
 @onready var _trail: Line2D = $Trail
 @onready var _reticle: Node2D = $Reticle
 @onready var _score_label: Label = $HUD/ScoreLabel
+@onready var _combo_label: Label = $HUD/ComboLabel
+@onready var _flash: ColorRect = $HUD/Flash
 @onready var _name_label: Label = $HUD/NameLabel
 @onready var _spawn_timer: Timer = $SpawnTimer
 
@@ -26,6 +32,7 @@ var _prev_pos: Vector2 = Vector2.ZERO
 var _has_prev: bool = false
 var _trail_points: Array[Vector2] = []
 var _trail_times: Array[float] = []
+var _last_hit_at: float = -10.0
 
 func _ready() -> void:
 	_spawn_timer.timeout.connect(_on_spawn_timeout)
@@ -40,16 +47,16 @@ func setup(player_slot: int) -> void:
 	_trail.width = 8.0
 	_trail.default_color = Color(Colors.for_slot(slot), 0.8)
 	_sync_viewport_size()
-	_update_score_label()
+	_update_hud()
 
 func start_round() -> void:
 	score = 0
+	combo = 0
 	round_active = true
+	_last_hit_at = -10.0
 	_has_prev = false
-	_trail_points.clear()
-	_trail_times.clear()
-	_trail.clear_points()
-	_update_score_label()
+	_clear_world()
+	_update_hud()
 	_sync_viewport_size()
 	_spawn_timer.start(_next_spawn_wait())
 
@@ -57,9 +64,7 @@ func stop_round() -> void:
 	round_active = false
 	_spawn_timer.stop()
 	_has_prev = false
-	_trail_points.clear()
-	_trail_times.clear()
-	_trail.clear_points()
+	_clear_world()
 	_reticle.queue_redraw()
 
 func _process(delta: float) -> void:
@@ -74,6 +79,8 @@ func _process(delta: float) -> void:
 	_update_slash_trail(state.pointer_pos, round_active)
 	if round_active:
 		_try_slice(state.pointer_pos, delta)
+		if combo >= 2 and _now() - _last_hit_at > COMBO_WINDOW:
+			_combo_label.text = ""
 	_prev_pos = state.pointer_pos
 	_has_prev = true
 
@@ -142,10 +149,32 @@ func _segment_hits(a: Vector2, b: Vector2, center: Vector2, radius: float) -> bo
 
 func _slice_fruit(fruit: Node) -> void:
 	fruit.set("sliced", true)
-	score += 1
-	_update_score_label()
-	_spawn_debris(fruit.position, fruit.get("fruit_color") as Color, float(fruit.get("radius")))
+	var pos: Vector2 = fruit.position
+	var radius := float(fruit.get("radius"))
+	var color := fruit.get("fruit_color") as Color
+	var bomb := bool(fruit.get("is_bomb"))
 	fruit.queue_free()
+	if bomb:
+		combo = 0
+		score = maxi(score - BOMB_PENALTY, 0)
+		_spawn_popup(pos, "-%d" % BOMB_PENALTY, Color(1.0, 0.35, 0.28))
+		_flash_bomb()
+		NetworkManager.send_player_event(slot, PacketTypes.EVENT_BOMB)
+	else:
+		var now := _now()
+		if now - _last_hit_at <= COMBO_WINDOW:
+			combo += 1
+		else:
+			combo = 1
+		_last_hit_at = now
+		score += combo
+		var label := "+%d" % combo
+		if combo >= 3:
+			label = "x%d  %s" % [combo, label]
+		_spawn_popup(pos, label, Color(1.0, 0.92, 0.4) if combo >= 3 else Color(0.95, 0.95, 0.95))
+		_spawn_debris(pos, color, radius)
+		NetworkManager.send_player_event(slot, PacketTypes.EVENT_HIT)
+	_update_hud()
 
 func _spawn_debris(origin: Vector2, color: Color, radius: float) -> void:
 	var r := radius * 0.55
@@ -183,11 +212,12 @@ func _spawn_fruit() -> void:
 	if size.x <= 1.0 or size.y <= 1.0:
 		return
 	var fruit := FruitScene.new()
-	var radius := randf_range(22.0, 36.0)
+	var is_bomb := randf() < BOMB_CHANCE
+	var radius := randf_range(24.0, 34.0) if is_bomb else randf_range(22.0, 36.0)
 	var gravity := randf_range(0.78, 1.02)
 	var toss: Array = _random_toss(size, radius, gravity)
 	_fruits.add_child(fruit)
-	fruit.configure(toss[0], toss[1], radius, gravity)
+	fruit.configure(toss[0], toss[1], radius, gravity, is_bomb)
 
 func _random_toss(size: Vector2, radius: float, gravity: float) -> Array:
 	var g := GRAVITY_PX * gravity
@@ -228,5 +258,36 @@ func _cull_fallen_fruit() -> void:
 func _next_spawn_wait() -> float:
 	return randf_range(SPAWN_INTERVAL.x, SPAWN_INTERVAL.y)
 
-func _update_score_label() -> void:
+func _update_hud() -> void:
 	_score_label.text = "Score  %d" % score
+	if combo >= 2 and round_active:
+		_combo_label.text = "Combo x%d" % combo
+	else:
+		_combo_label.text = ""
+
+func _clear_world() -> void:
+	_trail_points.clear()
+	_trail_times.clear()
+	_trail.clear_points()
+	for child in _fruits.get_children():
+		child.queue_free()
+
+func _spawn_popup(origin: Vector2, text: String, color: Color) -> void:
+	var label := Label.new()
+	label.text = text
+	label.position = origin + Vector2(-24, -36)
+	label.add_theme_font_size_override("font_size", 22)
+	label.add_theme_color_override("font_color", color)
+	$HUD.add_child(label)
+	var tween := create_tween()
+	tween.set_parallel(true)
+	tween.tween_property(label, "position:y", label.position.y - 48.0, 0.55)
+	tween.tween_property(label, "modulate:a", 0.0, 0.55)
+	tween.chain().tween_callback(label.queue_free)
+
+func _flash_bomb() -> void:
+	_flash.visible = true
+	_flash.modulate.a = 1.0
+	var tween := create_tween()
+	tween.tween_property(_flash, "modulate:a", 0.0, 0.28)
+	tween.tween_callback(func() -> void: _flash.visible = false)

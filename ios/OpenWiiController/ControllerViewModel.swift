@@ -13,38 +13,42 @@ final class ControllerViewModel: ObservableObject {
     @Published var phase: ControllerPhase = .idle
     @Published var hostName: String = ""
     @Published var playerSlot: Int = 0
-    @Published var sessionId: String = ""
-    @Published var tickHz: Int = PacketCodec.defaultTickHz
-    @Published var latestDx: Double = 0
-    @Published var latestDy: Double = 0
-    @Published var sampleCount: Int = 0
-    @Published var packetsSent: Int = 0
-    @Published var triggerHeld: Bool = false
     @Published var lastError: String?
 
     private let engine = MotionEngine()
     private let link = ControllerLink()
     private var activeSession = 0
 
+    var slotColor: Color {
+        switch playerSlot {
+        case 1: return Color(red: 0.95, green: 0.30, blue: 0.30)
+        case 2: return Color(red: 0.30, green: 0.65, blue: 0.95)
+        case 3: return Color(red: 0.40, green: 0.85, blue: 0.40)
+        case 4: return Color(red: 0.95, green: 0.85, blue: 0.30)
+        default: return Color.accentColor
+        }
+    }
+
     init() {
-        engine.onSample = { [weak self] sample in
-            Task { @MainActor [weak self] in
-                guard let self, self.phase == .streaming else { return }
-                self.latestDx = sample.dx
-                self.latestDy = sample.dy
-                self.sampleCount += 1
-                self.link.noteMotion(dx: sample.dx, dy: sample.dy, bladeAngle: sample.bladeAngle)
-            }
+        engine.onSample = { [link] sample in
+            link.noteMotion(dx: sample.dx, dy: sample.dy, bladeAngle: sample.bladeAngle)
         }
         link.onEvent = { [weak self] event in
             Task { @MainActor [weak self] in
                 self?.handle(event)
             }
         }
-        link.onMotionSent = { [weak self] session in
+        link.onHostEvent = { [weak self] session, code in
             Task { @MainActor [weak self] in
                 guard let self, session == self.activeSession, self.phase == .streaming else { return }
-                self.packetsSent += 1
+                switch code {
+                case PacketCodec.eventHit:
+                    HapticFeedback.playHit()
+                case PacketCodec.eventBomb:
+                    HapticFeedback.playBomb()
+                default:
+                    break
+                }
             }
         }
     }
@@ -59,36 +63,21 @@ final class ControllerViewModel: ObservableObject {
             return
         }
         engine.stop()
-        triggerHeld = false
         link.setButtons(0)
         hostName = host.displayName
         lastError = nil
         playerSlot = 0
-        sessionId = ""
-        tickHz = PacketCodec.defaultTickHz
-        packetsSent = 0
-        sampleCount = 0
-        latestDx = 0
-        latestDy = 0
         phase = .joining
         activeSession = link.connect(endpoint: host.endpoint, pin: pin, deviceName: currentDeviceName())
     }
 
     func disconnect() {
         engine.stop()
-        triggerHeld = false
         link.setButtons(0)
         activeSession = link.disconnect()
         playerSlot = 0
-        sessionId = ""
         lastError = nil
         phase = .idle
-    }
-
-    func setTrigger(_ held: Bool) {
-        guard phase == .streaming, triggerHeld != held else { return }
-        triggerHeld = held
-        link.setButtons(held ? PacketCodec.triggerBit : 0)
     }
 
     func recenter() {
@@ -104,21 +93,18 @@ final class ControllerViewModel: ObservableObject {
         case .streaming(let session, let ack):
             guard session == activeSession else { return }
             playerSlot = ack.playerSlot
-            sessionId = ack.sessionId
-            tickHz = ack.tickHz
             phase = .streaming
             lastError = nil
+            HapticFeedback.prepare()
             startEngine()
         case .failed(let session, let message):
             guard session == activeSession else { return }
             engine.stop()
-            triggerHeld = false
             phase = .failed
             lastError = message
         case .idle(let session):
             guard session == activeSession, phase != .failed else { return }
             engine.stop()
-            triggerHeld = false
             phase = .idle
         }
     }

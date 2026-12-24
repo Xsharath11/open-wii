@@ -11,7 +11,7 @@ enum ControllerLinkEvent: Equatable {
 
 final class ControllerLink {
     var onEvent: ((ControllerLinkEvent) -> Void)?
-    var onMotionSent: ((Int) -> Void)?
+    var onHostEvent: ((Int, UInt8) -> Void)?
 
     private let linkQueue = DispatchQueue(label: "OpenWii.ControllerLink")
     private let sessionLock = OSAllocatedUnfairLock(initialState: 0)
@@ -146,16 +146,21 @@ final class ControllerLink {
     }
 
     private func handleDatagram(_ data: Data, session: Int) {
-        guard phase == .joining else { return }
-        guard let ack = PacketCodec.decodeJoinAck(data) else {
-            print("ControllerLink: ignored \(data.count)-byte datagram while joining")
-            return
+        switch phase {
+        case .joining:
+            guard let ack = PacketCodec.decodeJoinAck(data) else { return }
+            phase = .streaming
+            playerSlot = UInt8(clamping: ack.playerSlot)
+            sequence = 0
+            startMotionTimer(session: session, tickHz: ack.tickHz)
+            onEvent?(.streaming(session, ack))
+        case .streaming:
+            if let code = PacketCodec.decodeEvent(data) {
+                onHostEvent?(session, code)
+            }
+        case .idle:
+            break
         }
-        phase = .streaming
-        playerSlot = UInt8(clamping: ack.playerSlot)
-        sequence = 0
-        startMotionTimer(session: session, tickHz: ack.tickHz)
-        onEvent?(.streaming(session, ack))
     }
 
     private func startMotionTimer(session: Int, tickHz: Int) {
@@ -185,7 +190,6 @@ final class ControllerLink {
             bladeAngle: sample.bladeAngle
         )
         send(packet)
-        onMotionSent?(session)
     }
 
     private func send(_ data: Data) {

@@ -9,6 +9,8 @@ enum PacketCodec {
     static let eventRecenter: UInt8 = 0
     static let eventPause: UInt8 = 1
     static let eventResume: UInt8 = 2
+    static let eventHit: UInt8 = 3
+    static let eventBomb: UInt8 = 4
 
     static let triggerBit: UInt8 = 0x01
     static let motionPacketSize = 20
@@ -47,6 +49,11 @@ enum PacketCodec {
 
     static func encodeEvent(playerSlot: UInt8, eventCode: UInt8) -> Data {
         Data([packetTypeEvent, playerSlot, eventCode])
+    }
+
+    static func decodeEvent(_ packet: Data) -> UInt8? {
+        guard packet.count == eventPacketSize, packet[0] == packetTypeEvent else { return nil }
+        return packet[2]
     }
 
     static func decodeJoinAck(_ packet: Data) -> JoinAck? {

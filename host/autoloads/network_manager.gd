@@ -159,6 +159,12 @@ func _handle_motion(bytes: PackedByteArray, endpoint_key: String) -> void:
 	SessionManager.notify_input_updated(slot)
 	player_input_received.emit(slot)
 
+func send_player_event(slot: int, event_code: int) -> void:
+	var endpoint_key := SessionManager.get_endpoint_for_slot(slot)
+	if endpoint_key == "":
+		return
+	_send_to_endpoint(endpoint_key, PacketEncoder.encode_event(slot, event_code))
+
 func _handle_event(bytes: PackedByteArray, endpoint_key: String) -> void:
 	var slot := SessionManager.get_slot_for_endpoint(endpoint_key)
 	if slot == 0:

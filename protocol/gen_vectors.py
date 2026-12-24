@@ -25,6 +25,8 @@ PACKET_TYPE_EVENT = 0x02
 EVENT_RECENTER = 0
 EVENT_PAUSE = 1
 EVENT_RESUME = 2
+EVENT_HIT = 3
+EVENT_BOMB = 4
 
 PROTOCOL_VERSION = 1
 MOTION_PACKET_SIZE = 20
@@ -137,6 +139,8 @@ def build_event_vectors() -> list[dict]:
         ("recenter", 1, EVENT_RECENTER),
         ("pause", 2, EVENT_PAUSE),
         ("resume", 2, EVENT_RESUME),
+        ("hit", 1, EVENT_HIT),
+        ("bomb", 1, EVENT_BOMB),
     ]
     out = []
     for name, slot, code in examples:
@@ -210,6 +214,8 @@ def main() -> None:
             "EVENT_RECENTER": EVENT_RECENTER,
             "EVENT_PAUSE": EVENT_PAUSE,
             "EVENT_RESUME": EVENT_RESUME,
+            "EVENT_HIT": EVENT_HIT,
+            "EVENT_BOMB": EVENT_BOMB,
         },
         "invariants": build_invariants(),
         "motion": build_motion_vectors(),
