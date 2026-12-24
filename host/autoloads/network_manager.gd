@@ -74,7 +74,7 @@ func _process(delta: float) -> void:
 		var bytes := _socket.get_packet()
 		var ip := _socket.get_packet_ip()
 		var port := _socket.get_packet_port()
-		var endpoint_key := "%s:%d" % [ip, port]
+		var endpoint_key := _endpoint_key(ip, port)
 		_dispatch(bytes, endpoint_key)
 	for slot in SessionManager.get_all_slots():
 		var state: PlayerInputState = SessionManager.get_state(slot)
@@ -99,20 +99,30 @@ func _dispatch(bytes: PackedByteArray, endpoint_key: String) -> void:
 
 func _handle_join(bytes: PackedByteArray, endpoint_key: String) -> void:
 	if not AppState.is_joinable():
+		print("NetworkManager: JOIN from %s ignored (not joinable, screen=%s)" % [endpoint_key, AppState.screen_name(AppState.current)])
 		return
 	var decoded := PacketDecoder.decode_join(bytes)
 	if decoded.payload.is_empty():
+		print("NetworkManager: JOIN from %s ignored (empty JSON)" % endpoint_key)
 		return
 	if decoded.payload.get("type", "") != "JOIN":
+		print("NetworkManager: JOIN from %s ignored (type=%s)" % [endpoint_key, str(decoded.payload.get("type", ""))])
 		return
 	var provided_pin: String = str(decoded.payload.get("pin", ""))
 	if provided_pin != _current_pin:
-		print("NetworkManager: JOIN from %s rejected (bad PIN)" % endpoint_key)
+		print("NetworkManager: JOIN from %s rejected (bad PIN got=%s want=%s)" % [endpoint_key, provided_pin, _current_pin])
 		return
 	var slot := SessionManager.assign_slot(endpoint_key)
 	if slot == 0:
 		print("NetworkManager: JOIN from %s rejected (no free slots)" % endpoint_key)
 		return
+	# A re-JOIN from the same phone starts sequence at 1. Drop the previous stream or those packets look stale.
+	var joined := SessionManager.get_state(slot)
+	if joined != null:
+		joined.last_sequence = 0
+		joined.dx = 0.0
+		joined.dy = 0.0
+		joined.buttons = 0
 	var ack := {
 		"type": "JOIN_ACK",
 		"playerSlot": slot,
@@ -120,6 +130,7 @@ func _handle_join(bytes: PackedByteArray, endpoint_key: String) -> void:
 		"tickHz": PacketTypes.TICK_HZ,
 	}
 	_send_to_endpoint(endpoint_key, PacketEncoder.encode_join(ack))
+	print("NetworkManager: JOIN_ACK slot=%d → %s" % [slot, endpoint_key])
 	player_joined_ack.emit(slot, endpoint_key)
 
 func _handle_motion(bytes: PackedByteArray, endpoint_key: String) -> void:
@@ -154,11 +165,26 @@ func _handle_event(bytes: PackedByteArray, endpoint_key: String) -> void:
 	player_event_received.emit(slot, decoded.event_code)
 
 func _send_to_endpoint(endpoint_key: String, payload: PackedByteArray) -> void:
-	var parts := endpoint_key.split(":")
-	if parts.size() != 2:
+	var parsed := _parse_endpoint_key(endpoint_key)
+	if parsed.is_empty():
+		push_error("NetworkManager: cannot reply to endpoint '%s'" % endpoint_key)
 		return
-	_socket.set_dest_address(parts[0], int(parts[1]))
-	_socket.put_packet(payload)
+	_socket.set_dest_address(str(parsed["ip"]), int(parsed["port"]))
+	var err := _socket.put_packet(payload)
+	if err != OK:
+		push_error("NetworkManager: put_packet to %s failed (err=%d)" % [endpoint_key, err])
+
+func _endpoint_key(ip: String, port: int) -> String:
+	return "%s:%d" % [ip, port]
+
+func _parse_endpoint_key(endpoint_key: String) -> Dictionary:
+	var idx := endpoint_key.rfind(":")
+	if idx <= 0 or idx >= endpoint_key.length() - 1:
+		return {}
+	return {
+		"ip": endpoint_key.substr(0, idx),
+		"port": int(endpoint_key.substr(idx + 1)),
+	}
 
 func _generate_pin() -> String:
 	var rng := RandomNumberGenerator.new()
