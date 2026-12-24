@@ -12,9 +12,15 @@ struct MotionSample {
 final class MotionEngine {
     static let defaultUpdateHz: Double = 100.0
 
-    var sensitivityX: Double = 800.0
-    var sensitivityY: Double = 800.0
-    var deadZoneRadPerSec: Double = 0.05
+    var sensitivityX: Double = 3200.0
+    var sensitivityY: Double = 3200.0
+    var rollBlend: Double = 0.35
+    var deadZoneRadPerSec: Double = 0.025
+    var smoothing: Double = 0.42
+    var flickBoost: Double = 1.15
+
+    private var filteredDx: Double = 0
+    private var filteredDy: Double = 0
 
     var onSample: ((MotionSample) -> Void)?
 
@@ -50,17 +56,19 @@ final class MotionEngine {
 
     func stop() {
         motionManager.stopDeviceMotionUpdates()
+        filteredDx = 0
+        filteredDy = 0
     }
 
-    // Mode A: air-mouse from device-frame gyro. Pitch (x) → dy, yaw (z) → dx.
-    // Roll (y) is ignored — using it for X made left/right feel weak and inverted
-    // compared to up/down. Signs: point left/up → negative/negative world delta.
-    // dy = -rotationRate.x matches AGENTS.md / HLD §2.2.
+    // Mode A: screen-plane gyro, light smoothing, extra gain on flicks.
+    // Yaw (z) + a little roll (y) → dx; pitch (x) → dy. dy = -rotationRate.x (HLD §2.2).
     private func process(_ motion: CMDeviceMotion) -> MotionSample {
-        let rx = motion.rotationRate.x
-        let rz = motion.rotationRate.z
-        let magnitude = (rx * rx + rz * rz).squareRoot()
+        let dxRaw = -motion.rotationRate.z - motion.rotationRate.y * rollBlend
+        let dyRaw = -motion.rotationRate.x
+        filteredDx += (dxRaw - filteredDx) * smoothing
+        filteredDy += (dyRaw - filteredDy) * smoothing
 
+        let magnitude = (filteredDx * filteredDx + filteredDy * filteredDy).squareRoot()
         let scale: Double
         if magnitude < deadZoneRadPerSec {
             scale = 0.0
@@ -70,8 +78,9 @@ final class MotionEngine {
             scale = 1.0
         }
 
-        let dx = -rz * sensitivityX * scale
-        let dy = -rx * sensitivityY * scale
+        let boost = 1.0 + min(magnitude * flickBoost, 1.6)
+        let dx = filteredDx * sensitivityX * scale * boost
+        let dy = filteredDy * sensitivityY * scale * boost
 
         let q = motion.attitude.quaternion
         let quat = simd_quatd(ix: q.x, iy: q.y, iz: q.z, r: q.w)

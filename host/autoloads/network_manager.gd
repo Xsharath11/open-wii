@@ -22,6 +22,8 @@ func _ready() -> void:
 	if AppState.session_id == "":
 		AppState.session_id = _generate_session_id()
 	AppState.screen_changed.connect(_on_screen_changed)
+	SessionManager.player_joined.connect(_on_roster_changed)
+	SessionManager.player_left.connect(_on_roster_changed)
 	# Sync initial state: if the app boots into MENU or LOBBY, advertising must be live.
 	_on_screen_changed(AppState.current, AppState.current)
 
@@ -37,8 +39,10 @@ func current_pin() -> String:
 func start_advertising() -> void:
 	if _bonjour_pid != -1:
 		return
-	var env_pin := OS.get_environment("WII_HOST_PIN")
-	_current_pin = env_pin if env_pin != "" else _generate_pin()
+	if _current_pin == "":
+		var env_pin := OS.get_environment("WII_HOST_PIN")
+		_current_pin = env_pin if env_pin != "" else _generate_pin()
+		pin_changed.emit(_current_pin)
 	var args: PackedStringArray = [
 		"-R",
 		"Wii Host",
@@ -49,8 +53,13 @@ func start_advertising() -> void:
 		"players=%d/%d" % [SessionManager.player_count(), SessionManager.MAX_PLAYERS],
 	]
 	_bonjour_pid = OS.create_process("/usr/bin/dns-sd", args)
-	pin_changed.emit(_current_pin)
-	print("NetworkManager: advertising %s PIN=%s on port %d" % [PacketTypes.BONJOUR_SERVICE_TYPE, _current_pin, _bound_port])
+	print("NetworkManager: advertising %s PIN=%s players=%d/%d on port %d" % [
+		PacketTypes.BONJOUR_SERVICE_TYPE,
+		_current_pin,
+		SessionManager.player_count(),
+		SessionManager.MAX_PLAYERS,
+		_bound_port,
+	])
 
 func stop_advertising() -> void:
 	if _bonjour_pid == -1:
@@ -67,22 +76,18 @@ func _on_screen_changed(new_screen: int, _old_screen: int) -> void:
 		AppState.Screen.INGAME:
 			stop_advertising()
 
-const DEFAULT_VIEWPORT_SIZE := Vector2(1280, 720)
+func _on_roster_changed(_slot: int = 0) -> void:
+	if AppState.is_joinable() and _bonjour_pid != -1:
+		stop_advertising()
+		start_advertising()
 
-func _process(delta: float) -> void:
+func _process(_delta: float) -> void:
 	while _socket.get_available_packet_count() > 0:
 		var bytes := _socket.get_packet()
 		var ip := _socket.get_packet_ip()
 		var port := _socket.get_packet_port()
 		var endpoint_key := _endpoint_key(ip, port)
 		_dispatch(bytes, endpoint_key)
-	for slot in SessionManager.get_all_slots():
-		var state: PlayerInputState = SessionManager.get_state(slot)
-		if state == null:
-			continue
-		if state.viewport_size == Vector2.ZERO:
-			state.set_viewport_size(DEFAULT_VIEWPORT_SIZE)
-		state.integrate(delta)
 
 func _dispatch(bytes: PackedByteArray, endpoint_key: String) -> void:
 	if bytes.is_empty():

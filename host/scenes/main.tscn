@@ -1,22 +1,17 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scenes/main.gd" id="1_main"]
-[ext_resource type="Script" path="res://scenes/debug_overlay.gd" id="2_debug"]
+[ext_resource type="PackedScene" path="res://ui/menu_screen.tscn" id="2_menu"]
+[ext_resource type="PackedScene" path="res://ui/lobby_screen.tscn" id="3_lobby"]
+[ext_resource type="PackedScene" path="res://ui/in_game_screen.tscn" id="4_ingame"]
 
 [node name="Main" type="Node"]
 script = ExtResource("1_main")
 
-[node name="CanvasLayer" type="CanvasLayer" parent="."]
+[node name="MenuScreen" parent="." instance=ExtResource("2_menu")]
 
-[node name="StatusLabel" type="Label" parent="CanvasLayer"]
-offset_left = 20.0
-offset_top = 16.0
-offset_right = 1260.0
-offset_bottom = 320.0
-text = "Open Wii Host — starting..."
+[node name="LobbyScreen" parent="." instance=ExtResource("3_lobby")]
+visible = false
 
-[node name="DebugOverlay" type="Control" parent="CanvasLayer"]
-offset_right = 1280.0
-offset_bottom = 720.0
-mouse_filter = 2
-script = ExtResource("2_debug")
+[node name="InGameScreen" parent="." instance=ExtResource("4_ingame")]
+visible = false

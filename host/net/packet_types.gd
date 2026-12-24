@@ -18,3 +18,4 @@ const TICK_HZ: int = 60
 const DEFAULT_HOST_PORT: int = 43110
 const BONJOUR_SERVICE_TYPE: String = "_wiimote-host._udp"
 const STALE_TIMEOUT_MS: int = 1000
+const BUTTON_TRIGGER: int = 0x01
